@@ -1,0 +1,6 @@
+bin/
+obj/
+.vs/
+*.user
+Services/AppSecrets.cs
+Data/cache/

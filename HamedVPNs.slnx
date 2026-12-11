@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="HamedVPNs.csproj">
+    <BuildType Project="Debug" />
+  </Project>
+  <Project Path="HamedVPNs.Tests\HamedVPNs.Tests.csproj" />
+</Solution>
