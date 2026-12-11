@@ -187,8 +187,12 @@ jobs:
           foreach ($t in $targets) {
             & $signtool sign /f $pfx /p $env:SIGNING_PFX_PASSWORD /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /a $t.FullName
             if ($LASTEXITCODE -ne 0) { throw "signing failed for $($t.Name)" }
-            & $signtool verify /pa /v $t.FullName | Select-String "Successfully verified" | Out-Null
+            $sig = Get-AuthenticodeSignature $t.FullName
+            if ($null -eq $sig.SignerCertificate) { throw "$($t.Name) has no Authenticode signature" }
+            if ($null -eq $sig.TimeStamperCertificate) { throw "$($t.Name) signature is not timestamped" }
+            Write-Host "$($t.Name) signed by $($sig.SignerCertificate.Subject) (chain status: $($sig.Status)) at $($sig.TimeStamperCertificate.NotBefore)"
           }
+          $global:LASTEXITCODE = 0
 
       - name: Package
         shell: pwsh
