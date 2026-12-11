@@ -230,5 +230,6 @@ jobs:
           files: |
             dist/HamedVPNs.zip
             dist/HamedVPNs.zip.sha256
+            signing/hamedvpns-codesign.cer
           generate_release_notes: false
           body_path: .github/release-notes.md
