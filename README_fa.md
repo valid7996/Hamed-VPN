@@ -39,7 +39,7 @@
 
 ## 📥 نصب
 
-۱. به صفحه [Releases](https://github.com/hamedvpns/HamedVPNs/releases) بروید.
+۱. به صفحه [Releases](https://github.com/valid7996/Hamed-VPN/releases) بروید.
 ۲. آخرین نسخه `HamedVPNs.zip` را دانلود کنید.
 ۳. پوشه را در مکان دلخواه خود استخراج کنید.
 ۴. فایل `HamedVPNs.exe` را اجرا کنید.

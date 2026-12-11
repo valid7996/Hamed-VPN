@@ -40,7 +40,7 @@ Unlike standard clients, HamedVPNs features a **dynamic pipeline** that constant
 
 ##  Installation
 
-1. Go to the [Releases](https://github.com/hamedvpns/HamedVPNs/releases) page.
+1. Go to the [Releases](https://github.com/valid7996/Hamed-VPN/releases) page.
 2. Download the latest `HamedVPNs.zip`.
 3. Extract the folder to your preferred location.
 4. Run `HamedVPNs.exe`.

@@ -4,3 +4,4 @@ obj/
 *.user
 Services/AppSecrets.cs
 Data/cache/
+dist/

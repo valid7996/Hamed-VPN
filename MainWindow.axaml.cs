@@ -438,13 +438,13 @@ public partial class MainWindow : Window
         if (result == "Primary")
         {
             if (isManual)
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/hamedvpns/HamedVPNs/releases") { UseShellExecute = true })?.Dispose();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/valid7996/Hamed-VPN/releases") { UseShellExecute = true })?.Dispose();
             else
                 HamedVPNs.Services.BackgroundTask.Run("update download", () => StartUpdateDownloadAsync());
         }
         else if (result == "Secondary")
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/hamedvpns/HamedVPNs/releases") { UseShellExecute = true })?.Dispose();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/valid7996/Hamed-VPN/releases") { UseShellExecute = true })?.Dispose();
         }
         }
         catch (Exception ex)
@@ -477,13 +477,13 @@ public partial class MainWindow : Window
             if (result == "Primary")
             {
                 if (isManual)
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/hamedvpns/HamedVPNs/releases") { UseShellExecute = true })?.Dispose();
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/valid7996/Hamed-VPN/releases") { UseShellExecute = true })?.Dispose();
                 else
                     HamedVPNs.Services.BackgroundTask.Run("update download", () => StartUpdateDownloadAsync());
             }
             else if (result == "Secondary")
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/hamedvpns/HamedVPNs/releases") { UseShellExecute = true })?.Dispose();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/valid7996/Hamed-VPN/releases") { UseShellExecute = true })?.Dispose();
             }
             return;
         }
@@ -515,7 +515,7 @@ public partial class MainWindow : Window
                 var result = await dialog.ShowDialog<string>(this);
                 if (result == "Primary" || result == "Secondary")
                 {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/hamedvpns/HamedVPNs/releases") { UseShellExecute = true })?.Dispose();
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/valid7996/Hamed-VPN/releases") { UseShellExecute = true })?.Dispose();
                 }
                 _updateCts?.Dispose();
                 _updateCts = null;
@@ -535,7 +535,7 @@ public partial class MainWindow : Window
             }
             else if (result2 == "Secondary")
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/hamedvpns/HamedVPNs/releases") { UseShellExecute = true })?.Dispose();
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/valid7996/Hamed-VPN/releases") { UseShellExecute = true })?.Dispose();
             }
         }
         catch (OperationCanceledException)

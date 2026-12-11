@@ -81,7 +81,7 @@ namespace HamedVPNs.Services
         {
             bool throughApp = await UseAppProxyAsync(engineRunning, mode).ConfigureAwait(false);
             using var client = BuildClient(TimeSpan.FromSeconds(15), throughApp);
-            var url = $"https://raw.githubusercontent.com/hamedvpns/HamedVPNs/main/version.json?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+            var url = $"https://raw.githubusercontent.com/valid7996/Hamed-VPN/main/version.json?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
             var response = await client.GetAsync(url, token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var raw = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
@@ -100,7 +100,7 @@ namespace HamedVPNs.Services
             bool throughApp = await UseAppProxyAsync(engineRunning, mode).ConfigureAwait(false);
             using var headClient = BuildClient(TimeSpan.FromSeconds(15), throughApp);
             using var fileClient = BuildClient(Timeout.InfiniteTimeSpan, throughApp);
-            var zipUrl = "https://github.com/hamedvpns/HamedVPNs/releases/latest/download/HamedVPNs.zip";
+            var zipUrl = "https://github.com/valid7996/Hamed-VPN/releases/latest/download/HamedVPNs.zip";
             string version = VersionToken(remoteVersion);
             var zipPath = Path.Combine(baseDir, $"update_temp_{version}.zip");
             var extPath = Path.Combine(baseDir, $"update_extracted_{version}");
