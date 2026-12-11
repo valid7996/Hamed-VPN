@@ -147,8 +147,9 @@ jobs:
           $z = [System.IO.Compression.ZipFile]::OpenRead($zc)
           try {
             foreach ($e in $z.Entries) {
-              if ($e.FullName -match '/Data/sing_box/rule_sets/[^/]+\.srs$') {
-                $dest = Join-Path $data ("sing_box/rule_sets/" + [IO.Path]::GetFileName($e.FullName))
+              $m = [regex]::Match($e.FullName, '/Data/(sing_box/rule_sets/[^/]+\.srs|aether/LICENSES/[^/]+)$')
+              if ($m.Success) {
+                $dest = Join-Path $data ($m.Groups[1].Value -replace '/', [IO.Path]::DirectorySeparatorChar)
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
                 [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $true)
               }
