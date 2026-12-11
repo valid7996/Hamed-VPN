@@ -1,0 +1,229 @@
+name: build-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version override (leave empty to use version.json)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
+          }
+          $version = $version.Trim().TrimStart('v')
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "bad version: $version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Building HamedVPNs $version"
+
+      - name: Create Services/AppSecrets.cs
+        shell: pwsh
+        env:
+          CACHE_KEY: ${{ secrets.CACHE_KEY }}
+          CACHE_IV: ${{ secrets.CACHE_IV }}
+          WORKER_KEYWORD: ${{ secrets.WORKER_KEYWORD }}
+        run: |
+          function New-RandomString([int]$len) {
+            -join ((48..57) + (65..90) + (97..122) | Get-Random -Count $len | ForEach-Object { [char]$_ })
+          }
+          $key = $env:CACHE_KEY
+          if ([string]::IsNullOrWhiteSpace($key)) { $key = New-RandomString 32 }
+          $iv = $env:CACHE_IV
+          if ([string]::IsNullOrWhiteSpace($iv)) { $iv = New-RandomString 16 }
+          $keyword = $env:WORKER_KEYWORD
+          if ([string]::IsNullOrWhiteSpace($keyword)) { $keyword = "hamedvpns" }
+          if ($key.Length -ne 32) { throw "CACHE_KEY must be exactly 32 chars (got $($key.Length))" }
+          if ($iv.Length -ne 16) { throw "CACHE_IV must be exactly 16 chars (got $($iv.Length))" }
+
+          $template = @'
+          namespace HamedVPNs.Services
+          {
+              internal static class AppSecrets
+              {
+                  internal static readonly string[] WorkerUrls = new string[]
+                  {
+                  };
+
+                  internal const string WorkerDomainKeyword = "@KEYWORD@";
+
+                  internal const string CacheKey = "@KEY@"; // 32 bytes
+                  internal const string CacheIv = "@IV@";   // 16 bytes
+              }
+          }
+          '@
+          $content = $template.Replace("@KEYWORD@", $keyword).Replace("@KEY@", $key).Replace("@IV@", $iv)
+          Set-Content -Path "Services/AppSecrets.cs" -Value $content -Encoding utf8
+          Write-Host "Services/AppSecrets.cs written ($($content.Length) bytes)"
+
+      - name: Fetch engines
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $data = Join-Path $PWD "dist/HamedVPNs/Data"
+          foreach ($d in @("Xray", "sing_box", "awg", "ipsec", "aether")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $data $d) | Out-Null
+          }
+          $headers = @{ "User-Agent" = "hamedvpns-ci"; "Authorization" = "Bearer $env:GITHUB_TOKEN" }
+          $tmp = Join-Path $env:RUNNER_TEMP "engines"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+
+          function Get-ReleaseAsset([string]$repo, [string]$pattern) {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers
+            $asset = $rel.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
+            if (-not $asset) { throw "No asset matching '$pattern' in $repo $($rel.tag_name)" }
+            Write-Host ">> $repo $($rel.tag_name) -> $($asset.name)"
+            return $asset
+          }
+          function Fetch([string]$url, [string]$dest) {
+            Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "hamedvpns-ci" }
+            return $dest
+          }
+          function ExtractOne([string]$zipPath, [string]$wanted, [string]$outPath) {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $z = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+            try {
+              $hit = $z.Entries | Where-Object { [IO.Path]::GetFileName($_.FullName) -ieq $wanted } | Select-Object -First 1
+              if (-not $hit) { throw "$wanted not found in $zipPath" }
+              $dir = Split-Path -Parent $outPath
+              New-Item -ItemType Directory -Force -Path $dir | Out-Null
+              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($hit, $outPath, $true)
+            } finally { $z.Dispose() }
+            Write-Host "   installed $outPath ($([math]::Round((Get-Item $outPath).Length / 1MB, 1)) MB)"
+          }
+
+          $a = Get-ReleaseAsset "XTLS/Xray-core" "^Xray-windows-64\.zip$"
+          $zx = Fetch $a.browser_download_url (Join-Path $tmp "xray.zip")
+          ExtractOne $zx "xray.exe" (Join-Path $data "Xray/xray.exe")
+
+          $a = Get-ReleaseAsset "SagerNet/sing-box" "windows-amd64\.zip$"
+          $zs = Fetch $a.browser_download_url (Join-Path $tmp "singbox.zip")
+          ExtractOne $zs "sing-box.exe" (Join-Path $data "sing_box/sing-box.exe")
+
+          # amnezia-box, the IKEv2 engine, aether (WARP), geo data and rule sets ship in
+          # the CrimsonX v3.3.3 bundle this project forked from.
+          $zc = Fetch "https://github.com/RichTiTAN/CrimsonX/releases/download/v3.3.3/CrimsonX.zip" (Join-Path $tmp "crimsonx.zip")
+          ExtractOne $zc "amnezia-box.exe" (Join-Path $data "awg/amnezia-box.exe")
+          ExtractOne $zc "crimsonipsec.exe" (Join-Path $data "ipsec/hamedvpnsipsec.exe")
+          ExtractOne $zc "aether.exe" (Join-Path $data "aether/aether.exe")
+          ExtractOne $zc "geoip.dat" (Join-Path $data "Xray/geoip.dat")
+          ExtractOne $zc "geosite.dat" (Join-Path $data "Xray/geosite.dat")
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [System.IO.Compression.ZipFile]::OpenRead($zc)
+          try {
+            foreach ($e in $z.Entries) {
+              if ($e.FullName -match '/Data/sing_box/rule_sets/[^/]+\.srs$') {
+                $dest = Join-Path $data ("sing_box/rule_sets/" + [IO.Path]::GetFileName($e.FullName))
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $true)
+              }
+            }
+          } finally { $z.Dispose() }
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          dotnet publish HamedVPNs.csproj -c Release -r win-x64 --self-contained true `
+            -o "dist/HamedVPNs" `
+            -p:Version=$v -p:AssemblyVersion="$v.0" -p:FileVersion="$v.0" `
+            -p:IncludeSourceRevisionInInformationalVersion=false
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+
+      - name: Sign (Authenticode)
+        shell: pwsh
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_PFX_BASE64)) {
+            Write-Warning "SIGNING_PFX_BASE64 secret is not set - the build will be unsigned."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe not found on the runner" }
+
+          $targets = Get-ChildItem "dist/HamedVPNs" -File | Where-Object { $_.Extension -in ".exe", ".dll" -and $_.Name -in @("HamedVPNs.exe", "HamedVPNs.dll") }
+          foreach ($t in $targets) {
+            & $signtool sign /f $pfx /p $env:SIGNING_PFX_PASSWORD /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /a $t.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signing failed for $($t.Name)" }
+            & $signtool verify /pa /v $t.FullName | Select-String "Successfully verified" | Out-Null
+          }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $stage = Join-Path $env:RUNNER_TEMP "stage"
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "dist/HamedVPNs" (Join-Path $stage "HamedVPNs") -Recurse
+          Copy-Item "LICENSE" (Join-Path $stage "HamedVPNs/LICENSE.txt")
+          $zip = "dist/HamedVPNs.zip"
+          Remove-Item $zip -Force -ErrorAction SilentlyContinue
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  HamedVPNs.zip" | Set-Content "dist/HamedVPNs.zip.sha256" -Encoding ascii
+          Write-Host "asset: $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB sha256=$hash"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HamedVPNs-${{ steps.ver.outputs.version }}
+          path: |
+            dist/HamedVPNs.zip
+            dist/HamedVPNs.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: HamedVPNs ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          files: |
+            dist/HamedVPNs.zip
+            dist/HamedVPNs.zip.sha256
+          generate_release_notes: false
+          body_path: .github/release-notes.md
